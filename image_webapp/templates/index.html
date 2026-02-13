@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Real-Time Image Processing</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-900 font-sans">
+
+  <div class="container mx-auto p-6">
+    <h1 class="text-3xl font-bold text-center mb-8">📸 Real-Time Image Processing</h1>
+
+    <!-- Webcam & Preview -->
+    <div class="flex flex-col md:flex-row justify-center items-start gap-10 mb-10">
+      
+      <!-- Webcam -->
+      <div class="flex flex-col items-center space-y-4">
+        <video id="video" class="rounded shadow" width="400" height="300" autoplay></video>
+        <button id="capture" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded">📸 Capture Image</button>
+      </div>
+
+      <!-- Preview -->
+      <div id="previewSection" class="text-center">
+        <img id="previewImage" class="rounded shadow mx-auto hidden" src="" alt="Preview" width="400">
+        <h2 class="text-xl font-semibold mb-2">🖼️ Captured Preview</h2>
+      </div>
+    </div>
+
+    <canvas id="canvas" width="400" height="300" class="hidden"></canvas>
+
+    <!-- Processing Form -->
+    <form id="processForm" method="POST" action="/process" enctype="multipart/form-data" onsubmit="return validateForm();" class="bg-white p-6 rounded-lg shadow max-w-xl mx-auto">
+      <input type="hidden" name="capturedImage" id="capturedImage">
+
+      <h3 class="text-lg font-medium mb-4">🎯 Choose Operation:</h3>
+
+      <!-- Radio Buttons -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <label><input type="radio" name="operation" value="grayscale" class="mr-2"> Grayscale</label>
+        <label><input type="radio" name="operation" value="blur" class="mr-2"> Blur</label>
+        <label><input type="radio" name="operation" value="rotate" class="mr-2"> Rotate</label>
+        <label><input type="radio" name="operation" value="resize" class="mr-2"> Resize</label>
+        <label><input type="radio" name="operation" value="edge" class="mr-2"> Edge Detection</label>
+        <label><input type="radio" name="operation" value="segment" class="mr-2"> Threshold Segmentation</label>
+        <label><input type="radio" name="operation" value="erode" class="mr-2"> Erode</label>
+        <label><input type="radio" name="operation" value="brightness" class="mr-2"> Brightness</label>
+        <label><input type="radio" name="operation" value="contrast" class="mr-2"> Contrast</label>
+      </div>
+
+      <!-- Optional Parameters -->
+      <div id="param-section" class="space-y-3">
+        <div id="blurParams" class="hidden">
+          <label>Blur Kernel Size:
+            <input type="number" name="blur_k" value="51" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+        </div>
+        <div id="resizeParams" class="hidden">
+          <label>Width:
+            <input type="number" name="resize_w" value="300" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+          <label>Height:
+            <input type="number" name="resize_h" value="300" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+        </div>
+        <div id="rotateParams" class="hidden">
+          <label>Angle:
+            <input type="number" name="angle" value="90" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+        </div>
+        <div id="brightnessParams" class="hidden">
+          <label>Brightness (0–100):
+            <input type="number" name="brightness_value" value="50" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+        </div>
+        <div id="contrastParams" class="hidden">
+          <label>Contrast (1.0–3.0):
+            <input type="number" step="0.1" name="contrast_value" value="1.5" class="border rounded px-2 py-1 ml-2 w-24">
+          </label>
+        </div>
+      </div>
+
+      <!-- Upload Option -->
+      <div class="mt-6">
+        <label class="block font-medium mb-2">📁 Or Upload Image:</label>
+        <input type="file" name="image" accept="image/*" class="border rounded px-2 py-1 w-full">
+      </div>
+
+      <button type="submit" id="processBtn" class="mt-6 w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded disabled:opacity-50">
+        ⚙️ Process Image
+      </button>
+
+      <div id="spinner" class="mt-4 hidden text-blue-600 font-semibold">⏳ Processing...</div>
+    </form>
+
+    <!-- Output -->
+{% if image_path %}
+<div class="mt-10 text-center" id="printSection">
+  <h2 class="text-xl font-semibold mb-2">✅ Processed Image</h2>
+  <img id="processedImg" src="{{ image_path }}" alt="Processed Image" class="rounded shadow mx-auto" width="400">
+  <button onclick="printProcessedImage()" class="mt-3 inline-block bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded">
+    🖨️ Print Image
+  </button>
+</div>
+{% endif %}
+
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+<script>
+  // Show/hide parameter sections based on selected operation
+  const radios = document.querySelectorAll('input[name="operation"]');
+  radios.forEach(radio => {
+    radio.addEventListener('change', () => {
+      document.querySelectorAll('#param-section > div').forEach(div => div.classList.add('hidden'));
+      if (radio.value === 'blur') document.getElementById('blurParams').classList.remove('hidden');
+      if (radio.value === 'resize') document.getElementById('resizeParams').classList.remove('hidden');
+      if (radio.value === 'rotate') document.getElementById('rotateParams').classList.remove('hidden');
+      if (radio.value === 'brightness') document.getElementById('brightnessParams').classList.remove('hidden');
+      if (radio.value === 'contrast') document.getElementById('contrastParams').classList.remove('hidden');
+
+      // ✅ Alert for selected option
+      alert("✅ Selected operation: " + radio.value.charAt(0).toUpperCase() + radio.value.slice(1));
+    });
+  });
+
+  // Form validation
+  function validateForm() {
+    const captured = document.getElementById('capturedImage').value;
+    const uploaded = document.querySelector('input[name="image"]').value;
+    if (!captured && !uploaded) {
+      alert("❗ Please capture or upload an image before processing.");
+      return false;
+    }
+    return true;
+  }
+
+  // ✅ No camera found alert
+  window.addEventListener('load', () => {
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then(stream => {
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+      })
+      .catch(error => {
+        alert("🚫 No camera found or access denied.");
+      });
+  });
+
+  // ✅ Print Processed Image
+  function printProcessedImage(imageUrl) {
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head><title>Print Processed Image</title></head>
+        <body style="margin:0; text-align:center;">
+          <img src="${imageUrl}" style="max-width:100%; height:auto;" onload="window.print(); window.onafterprint = () => window.close();">
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  }
+</script>
+
+  
+</body>
+</html>
